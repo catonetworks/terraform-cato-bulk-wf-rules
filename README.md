@@ -1,8 +1,8 @@
 # Terraform Cato Bulk WAN Firewall Rules Module
 
 > [!IMPORTANT]
-> This module targets the Cato Terraform provider `2.0.0` (general
-> availability). Ensure your configuration resolves provider `2.0.0` or newer.
+> This module targets the Cato Terraform provider `2.0.1` (general
+> availability). Ensure your configuration resolves provider `2.0.1` or newer.
 
 
 This module allows you to bulk import WAN Firewall (WF) rules and sections from a JSON configuration file, and define the order of those rules and sections within the Cato policy.
@@ -667,13 +667,14 @@ These example outputs demonstrate various practical applications:
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_cato"></a> [cato](#requirement\_cato) | >= 2.0.0 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.5 |
+| <a name="requirement_cato"></a> [cato](#requirement\_cato) | >= 2.0.1 |
 
 ## Providers
 
 | Name | Version |
 |------|---------|
-| <a name="provider_cato"></a> [cato](#provider\_cato) | >= 2.0.0 |
+| <a name="provider_cato"></a> [cato](#provider\_cato) | >= 2.0.1 |
 
 ## Modules
 
@@ -682,10 +683,10 @@ No modules.
 ## Resources
 
 | Name | Type |
-|------|------|
-| [cato_bulk_wf_move_rule.all_wf_rules](https://registry.terraform.io/providers/terraform-providers/cato/0.0.48/docs/resources/bulk_wf_move_rule) | resource |
-| [cato_wf_rule.rules](https://registry.terraform.io/providers/terraform-providers/cato/0.0.48/docs/resources/wf_rule) | resource |
-| [cato_wf_section.sections](https://registry.terraform.io/providers/terraform-providers/cato/0.0.48/docs/resources/wf_section) | resource |
+| ---- | ---- |
+| [cato_bulk_wf_move_rule.all_wf_rules](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/bulk_wf_move_rule) | resource |
+| [cato_wf_rule.rules](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/wf_rule) | resource |
+| [cato_wf_section.sections](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/wf_section) | resource |
 
 ## Inputs
 
@@ -698,7 +699,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_allow_rules"></a> [allow\_rules](#output\_allow\_rules) | List of rules with ALLOW action |
 | <a name="output_block_rules"></a> [block\_rules](#output\_block\_rules) | List of rules with BLOCK action |
 | <a name="output_bulk_move_operation"></a> [bulk\_move\_operation](#output\_bulk\_move\_operation) | Details of the bulk move operation |
