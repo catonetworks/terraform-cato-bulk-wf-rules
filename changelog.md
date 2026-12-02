@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.12 (2026-12-01)
+
+### Changes
+- Require the Cato provider `>= 2.0.1` (was `>= 2.0.0`).
+
 ## 0.0.11 (2026-11-24)
 
 ### Changes
