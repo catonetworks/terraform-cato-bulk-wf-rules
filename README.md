@@ -1,5 +1,10 @@
 # Terraform Cato Bulk WAN Firewall Rules Module
 
+> [!IMPORTANT]
+> This module targets the Cato Terraform provider `2.0.0` (general
+> availability). Ensure your configuration resolves provider `2.0.0` or newer.
+
+
 This module allows you to bulk import WAN Firewall (WF) rules and sections from a JSON configuration file, and define the order of those rules and sections within the Cato policy.
 
 ## Usage
@@ -40,29 +45,6 @@ The JSON file should contain a nested structure with the following key component
 - `index_in_section`: The order of the rule within its section
 - `section_name`: The section this rule belongs to
 - `rule_name`: The name of the rule to place in the section
-
-### How Rule Ordering Works
-
-Based on the example:
-1. **Section 11** ("My WF Section 11") is created first
-2. **Section 22** ("My WF Section 22") is created second
-3. **Rule 11** is placed in Section 11 at position 1
-4. **Rule 33** is placed in Section 22 at position 1
-5. **Rule 22** is placed in Section 22 at position 2
-
-The final policy structure will be:
-```
-├── My WF Section 11
-│   └── My WF Rule 11
-└── My WF Section 22
-    ├── My WF Rule 33
-    └── My WF Rule 22
-```
-
-### Parameters
-
-- `wf_rules_json_file_path`: Path to your JSON configuration file
-- `section_to_start_after_id`: (Optional) ID of an existing section after which to insert the new sections
 
 <details>
 <summary>Click to expand full JSON configuration example</summary>
@@ -177,6 +159,29 @@ The final policy structure will be:
 ```
 </details>
 
+### How Rule Ordering Works
+
+Based on the example:
+1. **Section 11** ("My WF Section 11") is created first
+2. **Section 22** ("My WF Section 22") is created second
+3. **Rule 11** is placed in Section 11 at position 1
+4. **Rule 33** is placed in Section 22 at position 1
+5. **Rule 22** is placed in Section 22 at position 2
+
+The final policy structure will be:
+```
+├── My WF Section 11
+│   └── My WF Rule 11
+└── My WF Section 22
+    ├── My WF Rule 33
+    └── My WF Rule 22
+```
+
+### Parameters
+
+- `wf_rules_json_file_path`: Path to your JSON configuration file
+- `section_to_start_after_id`: (Optional) ID of an existing section after which to insert the new sections
+
 ## Working with Existing Rules (Brownfield Deployments)
 
 For brownfield deployments where you have existing WAN Firewall rules in your Cato Management Application, you can use the Cato CLI to export and import these rules into Terraform state.
@@ -204,15 +209,103 @@ catocli export wf_rules
 
 This command will generate a JSON file containing all your existing WF rules and sections in the correct format for this Terraform module.
 
-### Importing Rules into Terraform State
+### Importing Existing Rules into Terraform State (native import blocks)
 
-Once you have the JSON configuration file, you can import the existing rules and sections into Terraform state. This is useful for:
+Once you have the JSON configuration file, you can adopt the existing rules, sections, and sub-policies into Terraform state. This is useful for:
 
 - **Brownfield deployments**: Managing existing rules with Terraform
 - **Backup and restore**: Restoring rules to a known good state after unintended changes
 - **State management**: Bringing existing infrastructure under Terraform control
 
-To import the rules into Terraform state:
+There are two ways to do this. All of this module's `for_each` state addresses are keyed by name (rule name, section name, sub-policy name), which is exactly what lets both options below line up directly against the exported JSON.
+
+<details>
+<summary>Option A (recommended) — native Terraform import blocks (migration.tf)</summary>
+
+Requires Terraform >= 1.7. Create a one-shot `migration.tf` file beside your module call with one `import` block per resource type:
+
+<details>
+<summary>migration.tf — import blocks for WAN Firewall</summary>
+
+```hcl
+locals {
+  wf_policy = jsondecode(file("./config_data/all_wf_rules_and_sections_simple_working.json")).data.policy.wanFirewall.policy
+
+  wf_main_sections = {
+    for s in local.wf_policy.sections : s.section_name => s
+    if try(s.sub_policy_name, null) == null
+  }
+  wf_main_rules = {
+    for r in local.wf_policy.rules : r.rule.name => r.rule
+    if try(r.sub_policy_name, null) == null
+  }
+  wf_sub_policies = {
+    for sp in try(local.wf_policy.sub_policies, []) : sp.sub_policy_name => sp
+  }
+  wf_sub_rules = {
+    for r in local.wf_policy.rules : "${r.sub_policy_name}::${r.rule.name}" => r.rule
+    if try(r.sub_policy_name, null) != null
+  }
+}
+
+import {
+  for_each = local.wf_main_sections
+  to       = module.wf_rules.cato_wf_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = local.wf_main_rules
+  to       = module.wf_rules.cato_wf_rule.rules[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = local.wf_sub_policies
+  to       = module.wf_rules.cato_wf_sub_policy.sub_policies[each.key]
+  id       = each.value.sub_policy_id
+}
+
+import {
+  for_each = local.wf_sub_rules
+  to       = module.wf_rules.cato_wf_rule.sub_rules[each.key]
+  id       = each.value.id
+}
+
+# cato_bulk_wf_move_rule.all_wf_rules is plan-time ordering orchestration —
+# it has no live object of its own, so it is never imported; it's created on
+# the first apply after the resources above are adopted.
+#
+# Sub-sections (sections[] entries with sub_policy_name set) have no
+# resource to import into: cato_wf_section has no sub-policy parenting yet
+# (see "Known provider gaps" below). They stay export/import-only, surfaced
+# via the unmanaged_sub_sections output.
+```
+
+</details>
+
+Preview the adoption before anything touches state:
+
+```bash
+terraform plan
+```
+
+Expect `N to import, 0 to add, 0 to change, 0 to destroy`. Any non-zero "to change" means the JSON export is stale relative to the live policy — **re-export** (`catocli export wf_rules`) and regenerate the locals above, rather than letting `terraform apply` overwrite the live policy with stale config.
+
+Once the plan is clean, adopt the resources into state:
+
+```bash
+terraform apply
+```
+
+Then delete `migration.tf` — its job is done, and leaving it in place just re-runs the same (no-op) import blocks on every future plan.
+
+</details>
+
+<details>
+<summary>Option B — catocli import wf_rules_to_tf (imperative alternative)</summary>
+
+An imperative alternative to Option A, for when native import blocks aren't practical (e.g. scripting a fully automated onboarding pipeline). Unlike Option A, this mutates Terraform state immediately — there is no plan preview before the import happens.
 
 ```bash
 catocli import wf_rules_to_tf config_data/all_wf_rules_and_sections_simple_working.json --module-name=module.wf_rules
@@ -221,6 +314,8 @@ catocli import wf_rules_to_tf config_data/all_wf_rules_and_sections_simple_worki
 **Parameters:**
 - `config_data/all_wf_rules_and_sections_simple_working.json`: Path to your exported JSON file
 - `--module-name=module.wf_rules`: The name of your Terraform module instance
+
+</details>
 
 ### Typical Brownfield Workflow
 
@@ -238,10 +333,12 @@ catocli import wf_rules_to_tf config_data/all_wf_rules_and_sections_simple_worki
    }
    ```
 
-3. **Import existing state:**
+3. **Adopt existing state (Option A — recommended):** create `migration.tf` with the import blocks shown above, then:
    ```bash
-   catocli import wf_rules_to_tf config_data/all_wf_rules_and_sections_simple_working.json --module-name=module.wf_rules
+   terraform plan    # preview: expect only "to import"
+   terraform apply   # adopt into state
    ```
+   Delete `migration.tf` afterwards. (Option B: `catocli import wf_rules_to_tf config_data/all_wf_rules_and_sections_simple_working.json --module-name=module.wf_rules` — imperative, no plan preview.)
 
 4. **Run Terraform plan to verify:**
    ```bash
@@ -260,13 +357,67 @@ If unintended changes are made directly to rules and sections in the Cato Manage
     This will restore rules and sections to match your Terraform configuration.
 
 2. **Alternatively, re-export and compare:**
+   ```bash
+   catocli export wf_rules
+   # Compare with your existing JSON file to identify changes
+   ```
 
-    ```bash
-    catocli export wf_rules
-    ```
+## Sub-policies
 
-## Compare with your existing JSON file to identify changes
-   
+The WAN Firewall supports **sub-policies**: a nested policy, scoped by a
+`SUB_POLICY_SCOPE` rule, with its own rules and (optionally) its own
+sub-sections. This module supports creating and ordering sub-policies and
+their rules — the design is a 1:1 port of the Internet Firewall sub-policy
+support (full JSON contract: `ifw-sub-policy-json-design.md`, companion
+design doc in the `reference-architecture-cma-configs` repo). One difference
+from IFW: WAN Firewall has no API-default section, so the export performs no
+section exclusion or rule re-homing.
+
+### New JSON keys
+
+- `data.policy.wanFirewall.policy.sub_policies[]` - one entry per
+  sub-policy: `sub_policy_name`, `description`, `enabled` (informational —
+  the policy object's own flag, not settable via the public API),
+  `scope_enabled` (the scope rule's flag — the one terraform manages),
+  `scope` (the `SUB_POLICY_SCOPE` rule's matching criteria incl. `direction`),
+  `cleanup_rule` (the API auto-created cleanup rule, nested here instead of
+  in `rules[]` — `cato_wf_sub_policy` embeds and manages it), plus
+  `sub_policy_id`/`scope_rule_id` (brownfield import keys only).
+- `sections[]` entries may carry `sub_policy_name` to mark a sub-section owned
+  by that sub-policy (`section_index` restarts per parent).
+- `rules[]` entries may carry `sub_policy_name` to mark a rule owned by that
+  sub-policy. The rule's `section.name` is either the sub-section's name or
+  `""` when the sub-policy has no explicit sub-section.
+- `rules_in_sections[]` rows gain two optional fields: `entry_type`
+  (`"rule"` default, or `"sub_policy"` for the scope row positioned among its
+  sibling rules) and `sub_policy_name` (on a rule row, orders that rule
+  *inside* the named sub-policy).
+
+A legacy file (no `sub_policies` key, no `entry_type`/`sub_policy_name`
+anywhere) is a valid instance of this schema and produces **byte-identical**
+resource sets at today's addresses - no state migration for existing
+deployments.
+
+### Resources created
+
+- `cato_wf_sub_policy.sub_policies` - keyed by `sub_policy_name`. Positioned
+  `LAST_IN_SECTION` under the parent section derived from its
+  `entry_type: "sub_policy"` row; falls back to `LAST_IN_POLICY` when that
+  parent section isn't managed by this module. Embeds the cleanup rule
+  (customizable name/body; identified as the sub-policy's LAST rule).
+- `cato_wf_rule.sub_rules` - keyed `"<sub_policy_name>::<rule_name>"`, with
+  `sub_policy_id` set to the owning `cato_wf_sub_policy`.
+
+### Known provider gaps
+
+- **No sub-section resource.** `cato_wf_section` has no sub-policy parenting
+  yet, so sub-sections are **export/import-only** — surfaced via the
+  `unmanaged_sub_sections` output.
+- **No ordering inside a sub-policy.** `cato_bulk_wf_move_rule` cannot yet
+  reorder rules *inside* a sub-policy; such rows are excluded from the move
+  resource and surfaced via `unordered_sub_policy_rules` — order inside a
+  sub-policy is **creation-order best-effort only**. Sub-policies themselves
+  (as scope rows among sibling rules) ARE ordered correctly.
 
 ## Using Module Outputs
 
@@ -516,13 +667,13 @@ These example outputs demonstrate various practical applications:
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_cato"></a> [cato](#requirement\_cato) | 0.0.48 |
+| <a name="requirement_cato"></a> [cato](#requirement\_cato) | >= 2.0.0 |
 
 ## Providers
 
 | Name | Version |
 |------|---------|
-| <a name="provider_cato"></a> [cato](#provider\_cato) | 0.0.48 |
+| <a name="provider_cato"></a> [cato](#provider\_cato) | >= 2.0.0 |
 
 ## Modules
 
@@ -540,6 +691,7 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
+| <a name="input_allow_empty_policy"></a> [allow\_empty\_policy](#input\_allow\_empty\_policy) | Safety guard: fail planning when the policy JSON contains 0 rules unless explicitly allowed. Protects against a truncated or wrong-tenant export destroying the live policy. Set true only for intentional greenfield/teardown. | `bool` | `false` | no |
 | <a name="input_section_to_start_after_id"></a> [section\_to\_start\_after\_id](#input\_section\_to\_start\_after\_id) | The ID of the section after which to start adding rules. | `string` | `null` | no |
 | <a name="input_wf_rules_json_file_path"></a> [wf\_rules\_json\_file\_path](#input\_wf\_rules\_json\_file\_path) | Path to the json file containing the ifw rule data. | `string` | n/a | yes |
 
