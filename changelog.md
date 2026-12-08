@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.14 (2026-12-07)
+
+### Fixes
+- Supply `enabled`/`description` in `rule_data` from the created `cato_wf_rule`. Both are
+  Optional+Computed in the move-rule schema and the provider writes the live API value
+  post-apply, which otherwise produced a "was null, but now ..." inconsistent-result on apply.
+
 ## 0.0.13 (2026-12-03)
 
 ### Changes

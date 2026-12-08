@@ -597,6 +597,12 @@ resource "cato_bulk_wf_move_rule" "all_wf_rules" {
         section_name     = row.section_name
         index_in_section = row.index_in_section
         id               = cato_wf_rule.rules[row.rule_name].rule.id
+        # enabled/description are Optional+Computed in the move-rule schema; the
+        # provider always writes the live API value into rule_data post-apply, so
+        # supply them here (from the created rule) to avoid a "was null, but now ..."
+        # inconsistent-result error on apply.
+        enabled     = cato_wf_rule.rules[row.rule_name].rule.enabled
+        description = cato_wf_rule.rules[row.rule_name].rule.description
       }
     },
     {
