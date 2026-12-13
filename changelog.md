@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.16 (2026-12-13)
+
+### Fixes
+- Stop populating the deprecated `enabled` field in the `rule_data` passed to
+  `cato_bulk_wf_move_rule`. Rule enablement is managed by `cato_wf_rule.rule.enabled`; the
+  move-rule `enabled` is `Optional+Computed` and the provider writes the live value post-apply,
+  so omitting it removes the "Attribute Deprecated: use cato_wf_rule.rule.enabled" warning
+  without changing enablement or rule ordering. `description` is still supplied.
+
 ## 0.0.14 (2026-12-07)
 
 ### Fixes
