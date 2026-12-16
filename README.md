@@ -21,7 +21,7 @@ module "bulk_wf_rules" {
   source = "catonetworks/bulk-wf-rules/cato"
   
   wf_rules_json_file_path = "./config_data/all_wf_rules_and_sections_simple_working.json"
-  section_to_start_after_id = "existing-section-id" # Optional
+  section_id_to_start_after = "existing-section-id" # Optional
 }
 ```
 
@@ -180,7 +180,7 @@ The final policy structure will be:
 ### Parameters
 
 - `wf_rules_json_file_path`: Path to your JSON configuration file
-- `section_to_start_after_id`: (Optional) ID of an existing section after which to insert the new sections
+- `section_id_to_start_after`: (Optional) ID of an existing section after which to insert the new sections
 
 ## Working with Existing Rules (Brownfield Deployments)
 
@@ -666,15 +666,16 @@ These example outputs demonstrate various practical applications:
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.5 |
 | <a name="requirement_cato"></a> [cato](#requirement\_cato) | >= 2.0.1 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_cato"></a> [cato](#provider\_cato) | >= 2.0.1 |
+| ---- | ------- |
+| <a name="provider_cato"></a> [cato](#provider\_cato) | 2.0.1 |
+| <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 
 ## Modules
 
@@ -686,14 +687,18 @@ No modules.
 | ---- | ---- |
 | [cato_bulk_wf_move_rule.all_wf_rules](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/bulk_wf_move_rule) | resource |
 | [cato_wf_rule.rules](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/wf_rule) | resource |
+| [cato_wf_rule.sub_rules](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/wf_rule) | resource |
 | [cato_wf_section.sections](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/wf_section) | resource |
+| [cato_wf_sub_policy.sub_policies](https://registry.terraform.io/providers/catonetworks/cato/latest/docs/resources/wf_sub_policy) | resource |
+| [terraform_data.guard_empty_policy](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_allow_empty_policy"></a> [allow\_empty\_policy](#input\_allow\_empty\_policy) | Safety guard: fail planning when the policy JSON contains 0 rules unless explicitly allowed. Protects against a truncated or wrong-tenant export destroying the live policy. Set true only for intentional greenfield/teardown. | `bool` | `false` | no |
-| <a name="input_section_to_start_after_id"></a> [section\_to\_start\_after\_id](#input\_section\_to\_start\_after\_id) | The ID of the section after which to start adding rules. | `string` | `null` | no |
+| <a name="input_import_from_ids"></a> [import\_from\_ids](#input\_import\_from\_ids) | Brownfield adoption toggle. When true, this module's sections, rules,<br/>sub-policies, and sub-rules are IMPORTED from their existing Cato ids (read<br/>from the same rules JSON export this module already parses) instead of being<br/>created -- adopting a tenant that already contains these objects. When false<br/>(default) the module creates them normally. Requires Terraform >= 1.16.0<br/>(import blocks inside modules). | `bool` | `false` | no |
+| <a name="input_section_id_to_start_after"></a> [section\_id\_to\_start\_after](#input\_section\_id\_to\_start\_after) | The ID of the section after which to start adding rules. | `string` | `null` | no |
 | <a name="input_wf_rules_json_file_path"></a> [wf\_rules\_json\_file\_path](#input\_wf\_rules\_json\_file\_path) | Path to the json file containing the ifw rule data. | `string` | n/a | yes |
 
 ## Outputs
@@ -703,6 +708,7 @@ No modules.
 | <a name="output_allow_rules"></a> [allow\_rules](#output\_allow\_rules) | List of rules with ALLOW action |
 | <a name="output_block_rules"></a> [block\_rules](#output\_block\_rules) | List of rules with BLOCK action |
 | <a name="output_bulk_move_operation"></a> [bulk\_move\_operation](#output\_bulk\_move\_operation) | Details of the bulk move operation |
+| <a name="output_cleanup_rule_ids"></a> [cleanup\_rule\_ids](#output\_cleanup\_rule\_ids) | Map of sub-policy name to the id of its cleanup rule (the sub-policy's last rule, API-managed identity). |
 | <a name="output_deployment_summary"></a> [deployment\_summary](#output\_deployment\_summary) | Summary statistics of the deployment |
 | <a name="output_disabled_rules"></a> [disabled\_rules](#output\_disabled\_rules) | List of disabled rule names |
 | <a name="output_enabled_rules"></a> [enabled\_rules](#output\_enabled\_rules) | List of enabled rule names |
@@ -716,4 +722,10 @@ No modules.
 | <a name="output_section_names"></a> [section\_names](#output\_section\_names) | List of all created section names |
 | <a name="output_sections"></a> [sections](#output\_sections) | Map of all created WAN Firewall sections with their details |
 | <a name="output_sections_to_rules_mapping"></a> [sections\_to\_rules\_mapping](#output\_sections\_to\_rules\_mapping) | Mapping of sections to their assigned rules with ordering |
+| <a name="output_sub_policy_ids"></a> [sub\_policy\_ids](#output\_sub\_policy\_ids) | Map of sub-policy names to their IDs |
+| <a name="output_sub_policy_scope_rule_ids"></a> [sub\_policy\_scope\_rule\_ids](#output\_sub\_policy\_scope\_rule\_ids) | Map of sub-policy names to the ID of their underlying SUB\_POLICY\_SCOPE rule |
+| <a name="output_sub_rule_ids"></a> [sub\_rule\_ids](#output\_sub\_rule\_ids) | Map of sub-rules (keyed "<sub\_policy\_name>::<rule\_name>") to their IDs |
+| <a name="output_unmanaged_sub_sections"></a> [unmanaged\_sub\_sections](#output\_unmanaged\_sub\_sections) | Sub-sections present in the JSON that this module cannot yet manage (no cato\_wf\_section sub-policy parenting in the provider). Informational only. |
+| <a name="output_unordered_sub_policies"></a> [unordered\_sub\_policies](#output\_unordered\_sub\_policies) | rules\_in\_sections sub-policy rows whose parent section is not in sections[], so cato\_bulk\_wf\_move\_rule does not order them. Informational only. |
+| <a name="output_unordered_sub_policy_rules"></a> [unordered\_sub\_policy\_rules](#output\_unordered\_sub\_policy\_rules) | rules\_in\_sections rows that order a rule inside a sub-policy, which cato\_bulk\_wf\_move\_rule does not yet support. Informational only. |
 <!-- END_TF_DOCS -->
